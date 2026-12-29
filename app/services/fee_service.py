@@ -1,6 +1,6 @@
 """Deterministic integer basis-points fee calculation and currency conversion helpers."""
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 
 from app.core.constants import DEFAULT_PROCESSING_FEE_BPS, PLAN_FEE_BPS, SUPPORTED_CURRENCIES
 from app.core.exceptions import BadRequestError
@@ -49,6 +49,5 @@ def convert_currency_cents(amount_cents: int, from_currency: str, to_currency: s
     if src == dst or amount_cents == 0:
         return amount_cents
 
-    usd_value = Decimal(amount_cents) * _USD_PER_UNIT[src]
-    converted = (usd_value / _USD_PER_UNIT[dst]).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-    return int(converted)
+    usd_value = amount_cents * float(_USD_PER_UNIT[src])
+    return round(usd_value / float(_USD_PER_UNIT[dst]))
