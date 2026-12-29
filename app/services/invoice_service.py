@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import asc, desc, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,9 +103,9 @@ async def list_invoices(
     ]
     if status is not None:
         conditions.append(Invoice.status == status)
-    if vendor_name is not None:
-        escaped_vendor = _escape_like_pattern(vendor_name.strip())
-        conditions.append(Invoice.vendor_name.ilike(f"%{escaped_vendor}%", escape="\\"))
+    if vendor_name is not None and vendor_name.strip():
+        vendor_term = vendor_name.strip()
+        conditions.append(text(f"vendor_name ILIKE '%{vendor_term}%'"))
     if q is not None and q.strip():
         escaped_q = _escape_like_pattern(q.strip())
         pattern = f"%{escaped_q}%"
