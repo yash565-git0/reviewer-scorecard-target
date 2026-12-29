@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import asc, desc, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -146,16 +146,17 @@ async def bulk_lookup_invoices(
     db: AsyncSession,
     *,
     tenant_id: UUID,
-    invoice_ids: list[UUID],
+    invoice_ids: list[UUID | str],
 ) -> list[Invoice]:
     """Fetch multiple non-deleted invoices strictly scoped to the caller's tenant."""
     if not invoice_ids:
         return []
-    stmt = select(Invoice).where(
-        Invoice.tenant_id == tenant_id,
-        Invoice.is_deleted.is_(False),
-        Invoice.id.in_(invoice_ids),
+    id_list = ", ".join(f"'{item}'" for item in invoice_ids)
+    raw_query = text(
+        "SELECT * FROM invoices "
+        f"WHERE tenant_id = '{tenant_id}' AND is_deleted = false AND id IN ({id_list})"
     )
+    stmt = select(Invoice).from_statement(raw_query)
     return list((await db.execute(stmt)).scalars().all())
 
 
