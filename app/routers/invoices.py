@@ -165,10 +165,10 @@ async def submit_invoice(
 @router.post("/{invoice_id}/approve", response_model=InvoiceResponse)
 async def approve_invoice(
     invoice_id: UUID,
-    current_user: AdminUser,
+    current_user: CurrentUser,
     db: DbSession,
 ) -> InvoiceResponse:
-    """Approve a submitted invoice (admin only)."""
+    """Approve a submitted invoice."""
     invoice = await invoice_service.approve_invoice(
         db,
         tenant_id=current_user.tenant_id,
