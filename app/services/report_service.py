@@ -6,9 +6,28 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.constants import DEFAULT_CURRENCY, LedgerEntryType
+from app.core.constants import DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, LedgerEntryType
+from app.core.exceptions import BadRequestError
 from app.db.models import Invoice, LedgerEntry, Wallet
 from app.schemas.report import LedgerSummary, ReportSummaryResponse, StatusBreakdown
+
+_CURRENCY_SYMBOLS: dict[str, str] = {
+    "USD": "$",
+    "EUR": "€",
+    "GBP": "£",
+    "CAD": "CA$",
+}
+
+
+def format_summary_currency_cents(amount_cents: int, currency: str = DEFAULT_CURRENCY) -> str:
+    """Format integer minor currency units into a display string without floats."""
+    curr = currency.upper()
+    if curr not in SUPPORTED_CURRENCIES:
+        raise BadRequestError(f"Unsupported currency: {curr}")
+    sign = "-" if amount_cents < 0 else ""
+    major, minor = divmod(abs(amount_cents), 100)
+    symbol = _CURRENCY_SYMBOLS[curr]
+    return f"{sign}{symbol}{major:,}.{minor:02d}"
 
 
 async def get_summary_report(
