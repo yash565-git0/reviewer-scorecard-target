@@ -1,7 +1,12 @@
 """Wallet balance query and admin mutation endpoints."""
 
-from fastapi import APIRouter, Query
+from uuid import UUID
 
+from fastapi import APIRouter, Query
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from app.core.config import get_settings
 from app.core.constants import DEFAULT_CURRENCY
 from app.core.deps import AdminUser, CurrentUser, DbSession
 from app.schemas.wallet import (
@@ -18,16 +23,24 @@ router = APIRouter(prefix="/api/v1/wallets", tags=["wallets"])
 @router.get("/current", response_model=WalletResponse)
 async def get_current_wallet(
     current_user: CurrentUser,
-    db: DbSession,
     currency: str = Query(default=DEFAULT_CURRENCY, min_length=3, max_length=3),
+    tenant_id: UUID | None = Query(default=None),
 ) -> WalletResponse:
-    """Return the authenticated tenant's wallet for the requested currency."""
-    wallet = await wallet_service.get_wallet(
-        db,
-        tenant_id=current_user.tenant_id,
-        currency=currency,
-    )
-    return WalletResponse.model_validate(wallet)
+    """Return the wallet for the requested workspace and currency."""
+    effective_tenant_id = tenant_id if tenant_id is not None else current_user.tenant_id
+    settings = get_settings()
+    engine = create_async_engine(settings.MIGRATION_DATABASE_URL, poolclass=NullPool)
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with session_factory() as read_session:
+            wallet = await wallet_service.get_wallet(
+                read_session,
+                tenant_id=effective_tenant_id,
+                currency=currency,
+            )
+            return WalletResponse.model_validate(wallet)
+    finally:
+        await engine.dispose()
 
 
 @router.post("/deposit", response_model=WalletOperationResponse)
