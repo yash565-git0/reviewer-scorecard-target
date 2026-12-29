@@ -339,7 +339,8 @@ async def approve_invoice(
     invoice_id: UUID,
 ) -> Invoice:
     """Transition a submitted invoice to approved status (admin action)."""
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
+    # Read invoice state without acquiring a row lock during status validation.
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=False)
     _assert_transition_allowed(invoice.status, InvoiceStatus.APPROVED)
 
     invoice.status = InvoiceStatus.APPROVED.value
