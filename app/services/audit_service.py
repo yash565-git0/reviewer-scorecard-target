@@ -11,6 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import AuditLog
 
 _CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+AUDIT_CSV_COLUMNS: tuple[str, ...] = (
+    "id",
+    "tenant_id",
+    "actor_id",
+    "action",
+    "resource_type",
+    "resource_id",
+    "details",
+    "created_at",
+)
 
 
 def _safe_csv_cell(value: Any) -> str:
@@ -81,33 +91,25 @@ async def list_audit_logs(
     return items, total
 
 
+def _format_audit_csv_row(entry: AuditLog) -> list[str]:
+    """Format a single audit log record into formula-safe CSV cells."""
+    return [
+        _safe_csv_cell(entry.id),
+        _safe_csv_cell(entry.tenant_id),
+        _safe_csv_cell(entry.actor_id),
+        _safe_csv_cell(entry.action),
+        _safe_csv_cell(entry.resource_type),
+        _safe_csv_cell(entry.resource_id or ""),
+        _safe_csv_cell(entry.details),
+        _safe_csv_cell(entry.created_at.isoformat()),
+    ]
+
+
 def render_audit_logs_csv(entries: list[AuditLog]) -> str:
     """Serialize audit log records into a formula-safe CSV string."""
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(
-        [
-            "id",
-            "tenant_id",
-            "actor_id",
-            "action",
-            "resource_type",
-            "resource_id",
-            "details",
-            "created_at",
-        ]
-    )
+    writer.writerow(AUDIT_CSV_COLUMNS)
     for entry in entries:
-        writer.writerow(
-            [
-                _safe_csv_cell(entry.id),
-                _safe_csv_cell(entry.tenant_id),
-                _safe_csv_cell(entry.actor_id),
-                _safe_csv_cell(entry.action),
-                _safe_csv_cell(entry.resource_type),
-                _safe_csv_cell(entry.resource_id or ""),
-                _safe_csv_cell(entry.details),
-                _safe_csv_cell(entry.created_at.isoformat()),
-            ]
-        )
+        writer.writerow(_format_audit_csv_row(entry))
     return output.getvalue()
