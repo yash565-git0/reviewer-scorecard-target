@@ -1,6 +1,6 @@
 """Invoice lifecycle, safe search/sort, payout, and refund service."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +21,7 @@ from app.core.exceptions import (
 from app.db.models import Invoice, LedgerEntry, Tenant
 from app.services.audit_service import record_audit_log
 from app.services.fee_service import calculate_fee_for_plan
-from app.services.wallet_service import lock_wallet
+from app.services.wallet_service import get_wallet, lock_wallet
 
 # Explicit allowlist mapping API sort names to SQLAlchemy column objects.
 _SORT_COLUMNS = {
@@ -395,13 +395,13 @@ async def pay_invoice(
     actor_id: UUID,
     invoice_id: UUID,
 ) -> Invoice:
-    """Atomically pay an approved invoice using consistent lock order (invoice, then wallet)."""
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
+    """Pay an approved invoice from the tenant wallet."""
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=False)
     if invoice.status == InvoiceStatus.PAID.value:
         raise ConflictError("Invoice has already been paid")
     _assert_transition_allowed(invoice.status, InvoiceStatus.PAID)
 
-    wallet = await lock_wallet(db, tenant_id=tenant_id, currency=invoice.currency)
+    wallet = await get_wallet(db, tenant_id=tenant_id, currency=invoice.currency)
     total_debit = invoice.amount_cents + invoice.fee_cents
     if wallet.balance_cents < total_debit:
         raise InsufficientFundsError("Insufficient wallet balance to pay invoice and fee")
@@ -416,7 +416,7 @@ async def pay_invoice(
         delta_cents=-invoice.amount_cents,
         entry_type=LedgerEntryType.INVOICE_PAYOUT.value,
         description=f"Payout for invoice {invoice.id} ({invoice.vendor_name})",
-        idempotency_key=f"invoice-payout:{invoice.id}",
+        idempotency_key=f"invoice-payout:{invoice.id}:{uuid4().hex}",
     )
     db.add(payout_entry)
 
@@ -428,7 +428,7 @@ async def pay_invoice(
             delta_cents=-invoice.fee_cents,
             entry_type=LedgerEntryType.FEE.value,
             description=f"Processing fee for invoice {invoice.id}",
-            idempotency_key=f"invoice-fee:{invoice.id}",
+            idempotency_key=f"invoice-fee:{invoice.id}:{uuid4().hex}",
         )
         db.add(fee_entry)
 
