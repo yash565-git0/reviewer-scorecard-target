@@ -63,7 +63,7 @@ async def list_invoices(
 @router.post("", response_model=InvoiceResponse, status_code=status.HTTP_201_CREATED)
 async def create_invoice(
     payload: InvoiceCreateRequest,
-    current_user: AdminOrMember,
+    current_user: CurrentUser,
     db: DbSession,
 ) -> InvoiceResponse:
     """Create a new draft invoice."""
