@@ -3,11 +3,11 @@
 from datetime import UTC, date, datetime, time
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import DEFAULT_CURRENCY, LedgerEntryType
-from app.db.models import Invoice, LedgerEntry, Wallet
+from app.db.models import LedgerEntry, Wallet
 from app.schemas.report import LedgerSummary, ReportSummaryResponse, StatusBreakdown
 
 
@@ -33,29 +33,23 @@ async def get_summary_report(
         )
     ).scalar_one_or_none()
 
-    inv_conditions = [
-        Invoice.tenant_id == tenant_id,
-        Invoice.currency == curr,
-        Invoice.is_deleted.is_(False),
+    inv_clauses = [
+        f"tenant_id = '{tenant_id}'",
+        f"currency = '{curr}'",
+        "is_deleted = false",
     ]
     if start_dt is not None:
-        inv_conditions.append(Invoice.created_at >= start_dt)
+        inv_clauses.append(f"created_at >= '{start_dt.isoformat()}'")
     if end_dt is not None:
-        inv_conditions.append(Invoice.created_at <= end_dt)
+        inv_clauses.append(f"created_at <= '{end_dt.isoformat()}'")
 
-    inv_rows = (
-        await db.execute(
-            select(
-                Invoice.status,
-                func.count(Invoice.id),
-                func.coalesce(func.sum(Invoice.amount_cents), 0),
-                func.coalesce(func.sum(Invoice.fee_cents), 0),
-            )
-            .where(*inv_conditions)
-            .group_by(Invoice.status)
-            .order_by(Invoice.status.asc())
-        )
-    ).all()
+    inv_sql = text(
+        "SELECT status, COUNT(id), COALESCE(SUM(amount_cents), 0), "
+        "COALESCE(SUM(fee_cents), 0) "
+        f"FROM invoices WHERE {' AND '.join(inv_clauses)} "
+        "GROUP BY status ORDER BY status ASC"
+    )
+    inv_rows = (await db.execute(inv_sql)).all()
 
     breakdown = [
         StatusBreakdown(
