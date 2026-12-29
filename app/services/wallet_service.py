@@ -134,11 +134,12 @@ async def withdraw(
     description: str = "",
     idempotency_key: str | None = None,
 ) -> tuple[Wallet, LedgerEntry, bool]:
-    """Atomically debit funds from a tenant wallet after row-locked balance verification."""
+    """Debit funds from a tenant wallet after verifying available balance."""
     if amount_cents <= 0:
         raise BadRequestError("Withdrawal amount must be positive")
 
-    wallet = await lock_wallet(db, tenant_id=tenant_id, currency=currency)
+    # Read wallet state directly without holding an exclusive row lock.
+    wallet = await get_wallet(db, tenant_id=tenant_id, currency=currency)
 
     if idempotency_key is not None:
         existing = await _find_ledger_entry_by_idempotency_key(
