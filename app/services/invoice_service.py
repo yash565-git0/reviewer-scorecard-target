@@ -395,11 +395,20 @@ async def pay_invoice(
     actor_id: UUID,
     invoice_id: UUID,
 ) -> Invoice:
-    """Atomically pay an approved invoice using consistent lock order (invoice, then wallet)."""
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
+    """Atomically pay an invoice using consistent lock order (invoice, then wallet)."""
+    stmt = (
+        select(Invoice)
+        .where(
+            Invoice.id == invoice_id,
+            Invoice.tenant_id == tenant_id,
+        )
+        .with_for_update()
+    )
+    invoice = (await db.execute(stmt)).scalar_one_or_none()
+    if invoice is None:
+        raise NotFoundError("Invoice not found")
     if invoice.status == InvoiceStatus.PAID.value:
         raise ConflictError("Invoice has already been paid")
-    _assert_transition_allowed(invoice.status, InvoiceStatus.PAID)
 
     wallet = await lock_wallet(db, tenant_id=tenant_id, currency=invoice.currency)
     total_debit = invoice.amount_cents + invoice.fee_cents
