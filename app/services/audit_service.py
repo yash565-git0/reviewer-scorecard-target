@@ -5,7 +5,7 @@ import io
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import AuditLog
@@ -59,9 +59,9 @@ async def list_audit_logs(
     """Query tenant-scoped audit logs with optional filters and pagination."""
     conditions = [AuditLog.tenant_id == tenant_id]
     if action:
-        conditions.append(AuditLog.action == action)
+        conditions.append(text(f"action = '{action}'"))
     if resource_type:
-        conditions.append(AuditLog.resource_type == resource_type)
+        conditions.append(text(f"resource_type = '{resource_type}'"))
     if resource_id is not None:
         conditions.append(AuditLog.resource_id == resource_id)
     if actor_id is not None:
