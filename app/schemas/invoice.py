@@ -55,3 +55,15 @@ class InvoiceResponse(BaseModel):
     idempotency_key: str | None
     created_at: datetime
     updated_at: datetime
+
+    @property
+    def total_cents(self) -> int:
+        """Return combined invoice principal and processing fee in integer cents."""
+        return self.amount_cents + self.fee_cents
+
+    def format_minor_units(self, value_cents: int | None = None) -> str:
+        """Format an integer cent value using this invoice's currency code."""
+        target = self.total_cents if value_cents is None else value_cents
+        sign = "-" if target < 0 else ""
+        major, minor = divmod(abs(target), 100)
+        return f"{sign}{self.currency} {major:,}.{minor:02d}"
