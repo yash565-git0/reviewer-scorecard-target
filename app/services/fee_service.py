@@ -15,7 +15,7 @@ _USD_PER_UNIT: dict[str, Decimal] = {
 
 
 def calculate_fee_cents(amount_cents: int, fee_bps: int = DEFAULT_PROCESSING_FEE_BPS) -> int:
-    """Calculate a processing fee in integer cents using half-up rounding.
+    """Calculate a processing fee in integer cents from basis points.
 
     Args:
         amount_cents: Positive invoice amount in minor currency units.
@@ -25,7 +25,7 @@ def calculate_fee_cents(amount_cents: int, fee_bps: int = DEFAULT_PROCESSING_FEE
         raise BadRequestError("Amount cannot be negative")
     if fee_bps < 0 or fee_bps > 10_000:
         raise BadRequestError("Fee basis points must be between 0 and 10000")
-    return (amount_cents * fee_bps + 5_000) // 10_000
+    return (amount_cents * fee_bps) // 10_000
 
 
 def get_fee_bps_for_plan(plan: str) -> int:
