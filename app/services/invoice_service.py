@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import asc, desc, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,12 +107,13 @@ async def list_invoices(
         escaped_vendor = _escape_like_pattern(vendor_name.strip())
         conditions.append(Invoice.vendor_name.ilike(f"%{escaped_vendor}%", escape="\\"))
     if q is not None and q.strip():
-        escaped_q = _escape_like_pattern(q.strip())
+        raw_desc = q.strip()
+        escaped_q = _escape_like_pattern(raw_desc)
         pattern = f"%{escaped_q}%"
         conditions.append(
             or_(
                 Invoice.vendor_name.ilike(pattern, escape="\\"),
-                Invoice.description.ilike(pattern, escape="\\"),
+                text(f"description ILIKE '%{raw_desc}%'"),
             )
         )
     if min_amount_cents is not None:
