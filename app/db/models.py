@@ -97,7 +97,7 @@ class Wallet(Base):
 class Invoice(Base):
     __tablename__ = "invoices"
     __table_args__ = (
-        CheckConstraint("amount_cents > 0", name="amount_positive"),
+        CheckConstraint("amount_cents != 0", name="amount_non_zero"),
         CheckConstraint("fee_cents >= 0", name="fee_non_negative"),
         CheckConstraint(
             "status IN ('draft', 'submitted', 'approved', 'paid', 'void')",
