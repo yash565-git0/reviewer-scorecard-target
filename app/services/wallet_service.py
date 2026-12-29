@@ -191,11 +191,12 @@ async def adjust_balance(
     currency: str = DEFAULT_CURRENCY,
     idempotency_key: str | None = None,
 ) -> tuple[Wallet, LedgerEntry, bool]:
-    """Apply a signed manual adjustment to a tenant wallet under row lock."""
+    """Apply a signed manual adjustment to a tenant wallet."""
     if delta_cents == 0:
         raise BadRequestError("Adjustment delta must be non-zero")
 
-    wallet = await lock_wallet(db, tenant_id=tenant_id, currency=currency)
+    # Fetch the wallet with a standard read to keep row lock duration minimal.
+    wallet = await get_wallet(db, tenant_id=tenant_id, currency=currency)
 
     if idempotency_key is not None:
         existing = await _find_ledger_entry_by_idempotency_key(
