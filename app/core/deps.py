@@ -4,13 +4,13 @@ from collections.abc import Callable
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, Security
+from fastapi import Depends, Header, Security
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import UserRole
-from app.core.exceptions import AuthenticationError, ForbiddenError
+from app.core.exceptions import AuthenticationError, BadRequestError, ForbiddenError
 from app.core.security import decode_access_token
 from app.db.models import User
 from app.db.session import get_db, set_tenant_context
@@ -21,8 +21,9 @@ bearer_scheme = HTTPBearer(auto_error=False)
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Security(bearer_scheme)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    x_tenant_id: Annotated[str | None, Header(alias="X-Tenant-Id")] = None,
 ) -> User:
-    """Authenticate Bearer JWT, set RLS tenant context, and load active user."""
+    """Authenticate Bearer JWT, load active user, and apply workspace context."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise AuthenticationError("Missing authentication credentials")
 
@@ -44,6 +45,17 @@ async def get_current_user(
         raise AuthenticationError("User account not found")
     if not user.is_active:
         raise ForbiddenError("User account is inactive")
+
+    if x_tenant_id is not None and x_tenant_id.strip():
+        try:
+            selected_tenant_id = UUID(x_tenant_id.strip())
+        except ValueError as exc:
+            raise BadRequestError("Invalid X-Tenant-Id header") from exc
+        if selected_tenant_id != user.tenant_id:
+            await set_tenant_context(db, selected_tenant_id)
+            # Detach before reassigning workspace scope so the user record is not modified.
+            db.expunge(user)
+            user.tenant_id = selected_tenant_id
 
     return user
 
