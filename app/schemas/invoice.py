@@ -9,11 +9,18 @@ from app.core.constants import DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, InvoiceSt
 
 
 class InvoiceCreateRequest(BaseModel):
-    amount_cents: int = Field(gt=0, le=100_000_000_000)
+    amount_cents: int = Field(ge=-100_000_000_000, le=100_000_000_000)
     currency: str = Field(default=DEFAULT_CURRENCY, min_length=3, max_length=3)
     vendor_name: str = Field(min_length=1, max_length=255)
     description: str = Field(default="", max_length=2000)
     idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("amount_cents")
+    @classmethod
+    def validate_amount_nonzero(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("Amount must be non-zero")
+        return value
 
     @field_validator("currency")
     @classmethod

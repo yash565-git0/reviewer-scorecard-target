@@ -18,11 +18,11 @@ def calculate_fee_cents(amount_cents: int, fee_bps: int = DEFAULT_PROCESSING_FEE
     """Calculate a processing fee in integer cents using half-up rounding.
 
     Args:
-        amount_cents: Positive invoice amount in minor currency units.
+        amount_cents: Invoice or credit memo amount in minor currency units.
         fee_bps: Fee rate in basis points (100 bps = 1.00%).
     """
     if amount_cents < 0:
-        raise BadRequestError("Amount cannot be negative")
+        return 0
     if fee_bps < 0 or fee_bps > 10_000:
         raise BadRequestError("Fee basis points must be between 0 and 10000")
     return (amount_cents * fee_bps + 5_000) // 10_000
