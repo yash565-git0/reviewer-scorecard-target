@@ -212,7 +212,7 @@ async def adjust_balance(
     entry = LedgerEntry(
         tenant_id=tenant_id,
         wallet_id=wallet.id,
-        delta_cents=delta_cents,
+        delta_cents=-delta_cents,
         entry_type=LedgerEntryType.ADJUSTMENT.value,
         description=reason,
         idempotency_key=idempotency_key,
