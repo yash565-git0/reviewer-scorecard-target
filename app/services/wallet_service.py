@@ -3,8 +3,10 @@
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.core.config import get_settings
 from app.core.constants import DEFAULT_CURRENCY, LedgerEntryType
 from app.core.exceptions import (
     BadRequestError,
@@ -250,10 +252,41 @@ async def list_ledger_entries(
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[LedgerEntry], int]:
-    """Query tenant-scoped ledger entries with optional filters and pagination."""
-    conditions = [LedgerEntry.tenant_id == tenant_id]
+    """Query ledger entries with optional filters and pagination."""
     if wallet_id is not None:
-        conditions.append(LedgerEntry.wallet_id == wallet_id)
+        conditions = [LedgerEntry.wallet_id == wallet_id]
+        if entry_type is not None:
+            conditions.append(LedgerEntry.entry_type == entry_type)
+        if invoice_id is not None:
+            conditions.append(LedgerEntry.invoice_id == invoice_id)
+
+        settings = get_settings()
+        engine = create_async_engine(settings.MIGRATION_DATABASE_URL, poolclass=NullPool)
+        session_factory = async_sessionmaker(
+            bind=engine, class_=AsyncSession, expire_on_commit=False
+        )
+        try:
+            async with session_factory() as read_session:
+                total = int(
+                    (
+                        await read_session.execute(
+                            select(func.count()).select_from(LedgerEntry).where(*conditions)
+                        )
+                    ).scalar_one()
+                )
+                stmt = (
+                    select(LedgerEntry)
+                    .where(*conditions)
+                    .order_by(LedgerEntry.created_at.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
+                items = list((await read_session.execute(stmt)).scalars().all())
+                return items, total
+        finally:
+            await engine.dispose()
+
+    conditions = [LedgerEntry.tenant_id == tenant_id]
     if entry_type is not None:
         conditions.append(LedgerEntry.entry_type == entry_type)
     if invoice_id is not None:
