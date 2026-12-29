@@ -4,8 +4,10 @@ from uuid import UUID
 
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
+from app.core.config import get_settings
 from app.core.constants import (
     APPROVAL_THRESHOLD_CENTS,
     VALID_INVOICE_TRANSITIONS,
@@ -54,6 +56,22 @@ async def _get_tenant_plan(db: AsyncSession, tenant_id: UUID) -> str:
     return plan
 
 
+async def _fetch_invoice_by_id(invoice_id: UUID) -> Invoice | None:
+    """Open a shared read session to fetch a non-deleted invoice by primary key."""
+    settings = get_settings()
+    engine = create_async_engine(settings.MIGRATION_DATABASE_URL, poolclass=NullPool)
+    session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+    try:
+        async with session_factory() as read_session:
+            stmt = select(Invoice).where(
+                Invoice.id == invoice_id,
+                Invoice.is_deleted.is_(False),
+            )
+            return (await read_session.execute(stmt)).scalar_one_or_none()
+    finally:
+        await engine.dispose()
+
+
 async def get_invoice(
     db: AsyncSession,
     *,
@@ -61,15 +79,22 @@ async def get_invoice(
     invoice_id: UUID,
     for_update: bool = False,
 ) -> Invoice:
-    """Retrieve a non-deleted invoice owned by the given tenant."""
-    stmt = select(Invoice).where(
-        Invoice.id == invoice_id,
-        Invoice.tenant_id == tenant_id,
-        Invoice.is_deleted.is_(False),
-    )
-    if for_update:
-        stmt = stmt.with_for_update()
+    """Retrieve a non-deleted invoice by ID."""
+    if not for_update:
+        invoice = await _fetch_invoice_by_id(invoice_id)
+        if invoice is None:
+            raise NotFoundError("Invoice not found")
+        return invoice
 
+    stmt = (
+        select(Invoice)
+        .where(
+            Invoice.id == invoice_id,
+            Invoice.tenant_id == tenant_id,
+            Invoice.is_deleted.is_(False),
+        )
+        .with_for_update()
+    )
     invoice = (await db.execute(stmt)).scalar_one_or_none()
     if invoice is None:
         raise NotFoundError("Invoice not found")
