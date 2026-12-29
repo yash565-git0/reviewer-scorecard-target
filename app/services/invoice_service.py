@@ -1,6 +1,6 @@
 """Invoice lifecycle, safe search/sort, payout, and refund service."""
 
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -21,7 +21,7 @@ from app.core.exceptions import (
 from app.db.models import Invoice, LedgerEntry, Tenant
 from app.services.audit_service import record_audit_log
 from app.services.fee_service import calculate_fee_for_plan
-from app.services.wallet_service import lock_wallet
+from app.services.wallet_service import get_wallet, lock_wallet
 
 # Explicit allowlist mapping API sort names to SQLAlchemy column objects.
 _SORT_COLUMNS = {
@@ -462,7 +462,7 @@ async def refund_invoice(
     refund_fee: bool = False,
 ) -> Invoice:
     """Refund a paid invoice exactly once by crediting the tenant wallet."""
-    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=True)
+    invoice = await get_invoice(db, tenant_id=tenant_id, invoice_id=invoice_id, for_update=False)
     if invoice.status != InvoiceStatus.PAID.value:
         raise ConflictError("Only paid invoices can be refunded")
 
@@ -471,14 +471,15 @@ async def refund_invoice(
         await db.execute(
             select(LedgerEntry).where(
                 LedgerEntry.tenant_id == tenant_id,
-                LedgerEntry.idempotency_key == refund_key,
+                LedgerEntry.invoice_id == invoice.id,
+                LedgerEntry.entry_type == LedgerEntryType.REFUND.value,
             )
         )
     ).scalar_one_or_none()
     if existing_refund is not None:
         raise ConflictError("Invoice has already been refunded")
 
-    wallet = await lock_wallet(db, tenant_id=tenant_id, currency=invoice.currency)
+    wallet = await get_wallet(db, tenant_id=tenant_id, currency=invoice.currency)
     refund_amount = invoice.amount_cents + (invoice.fee_cents if refund_fee else 0)
     wallet.balance_cents += refund_amount
 
@@ -489,7 +490,7 @@ async def refund_invoice(
         delta_cents=refund_amount,
         entry_type=LedgerEntryType.REFUND.value,
         description=reason,
-        idempotency_key=refund_key,
+        idempotency_key=f"{refund_key}:{uuid4().hex}",
     )
     db.add(refund_entry)
     await db.flush()
