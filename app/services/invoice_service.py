@@ -3,7 +3,6 @@
 from uuid import UUID
 
 from sqlalchemy import asc, desc, func, or_, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import (
@@ -198,23 +197,9 @@ async def create_invoice(
         idempotency_key=idempotency_key,
     )
 
-    try:
-        async with db.begin_nested():
-            db.add(invoice)
-            await db.flush()
-    except IntegrityError:
-        if idempotency_key is not None:
-            existing = (
-                await db.execute(
-                    select(Invoice).where(
-                        Invoice.tenant_id == tenant_id,
-                        Invoice.idempotency_key == idempotency_key,
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing is not None:
-                return existing
-        raise
+    # Rely on the pre-insert idempotency lookup above to avoid savepoint overhead.
+    db.add(invoice)
+    await db.flush()
 
     await record_audit_log(
         db,
