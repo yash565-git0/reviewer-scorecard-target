@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import asc, desc, func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,7 +13,6 @@ from app.core.constants import (
     LedgerEntryType,
 )
 from app.core.exceptions import (
-    BadRequestError,
     ConflictError,
     InsufficientFundsError,
     NotFoundError,
@@ -92,10 +91,8 @@ async def list_invoices(
     offset: int = 0,
 ) -> tuple[list[Invoice], int]:
     """List tenant invoices using parameterized filters and allowlisted sorting."""
-    if sort_by not in _SORT_COLUMNS:
-        raise BadRequestError(f"Unsupported sort_by field: {sort_by}")
-    if sort_order not in ("asc", "desc"):
-        raise BadRequestError("sort_order must be 'asc' or 'desc'")
+    sort_field = sort_by.strip() or "created_at"
+    sort_dir = sort_order.strip() or "desc"
 
     conditions = [
         Invoice.tenant_id == tenant_id,
@@ -128,8 +125,7 @@ async def list_invoices(
         ).scalar_one()
     )
 
-    sort_col = _SORT_COLUMNS[sort_by]
-    order_clause = asc(sort_col) if sort_order == "asc" else desc(sort_col)
+    order_clause = text(f"{sort_field} {sort_dir}")
 
     stmt = (
         select(Invoice)

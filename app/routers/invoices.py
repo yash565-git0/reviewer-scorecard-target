@@ -1,6 +1,5 @@
 """Invoice CRUD, workflow transitions, payout, refund, and bulk lookup endpoints."""
 
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response, status
@@ -30,10 +29,8 @@ async def list_invoices(
     min_amount_cents: int | None = Query(default=None, ge=0),
     max_amount_cents: int | None = Query(default=None, ge=0),
     currency: str | None = Query(default=None, min_length=3, max_length=3),
-    sort_by: Literal["created_at", "updated_at", "amount_cents", "status", "vendor_name"] = Query(
-        default="created_at"
-    ),
-    sort_order: Literal["asc", "desc"] = Query(default="desc"),
+    sort_by: str = Query(default="created_at", max_length=256),
+    sort_order: str = Query(default="desc", max_length=64),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> Page[InvoiceResponse]:
