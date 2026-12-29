@@ -324,7 +324,7 @@ async def submit_invoice(
         resource_id=invoice.id,
         details={
             "amount_cents": invoice.amount_cents,
-            "requires_executive_review": invoice.amount_cents >= APPROVAL_THRESHOLD_CENTS,
+            "requires_executive_review": invoice.amount_cents > APPROVAL_THRESHOLD_CENTS,
         },
     )
     await db.refresh(invoice)
