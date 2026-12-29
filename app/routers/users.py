@@ -4,7 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.core.deps import AdminOrAuditor, AdminUser, DbSession
+from app.core.deps import AdminOrAuditor, CurrentUser, DbSession
 from app.schemas.common import Page
 from app.schemas.user import UserResponse, UserUpdateRequest
 from app.services import user_service
@@ -38,10 +38,10 @@ async def list_users(
 async def update_user(
     user_id: UUID,
     payload: UserUpdateRequest,
-    current_user: AdminUser,
+    current_user: CurrentUser,
     db: DbSession,
 ) -> UserResponse:
-    """Update a user's role or active status within the current tenant."""
+    """Update a user's role or active status."""
     updated = await user_service.update_user(
         db,
         tenant_id=current_user.tenant_id,
