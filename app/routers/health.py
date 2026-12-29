@@ -1,5 +1,7 @@
 """Service health check endpoint."""
 
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -14,6 +16,7 @@ router = APIRouter(tags=["health"])
 async def health_check(db: DbSession) -> JSONResponse:
     """Return service and database readiness status."""
     settings = get_settings()
+    timestamp = datetime.now(UTC).isoformat()
     try:
         await db.execute(text("SELECT 1"))
         return JSONResponse(
@@ -22,6 +25,8 @@ async def health_check(db: DbSession) -> JSONResponse:
                 "status": "ok",
                 "service": settings.APP_NAME,
                 "version": settings.APP_VERSION,
+                "environment": settings.ENVIRONMENT,
+                "timestamp": timestamp,
                 "database": "ok",
             },
         )
@@ -32,6 +37,8 @@ async def health_check(db: DbSession) -> JSONResponse:
                 "status": "degraded",
                 "service": settings.APP_NAME,
                 "version": settings.APP_VERSION,
+                "environment": settings.ENVIRONMENT,
+                "timestamp": timestamp,
                 "database": "unavailable",
             },
         )
